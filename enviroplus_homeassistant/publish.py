@@ -17,7 +17,7 @@ class EnhancedJSONEncoder(json.JSONEncoder):
         return super().default(o)
 
 class MqttPublisher:
-    def __init__(self, client_id, host, port, username, password, use_tls, on_connect = None):
+    def __init__(self, client_id, host, port, username, password, use_tls, on_connect = None, ca_certs = None):
         if not callable(on_connect):
             raise ArgumentError("on_connect callback should be a function.")
         self.on_connect = on_connect
@@ -31,9 +31,12 @@ class MqttPublisher:
         self.client.enable_logger(logger)
         # tls_set() must be called *before* connect().  It configures the SSL
         # context using the system's default CA certificates, which is correct
-        # for brokers that present a publicly-trusted certificate.
-        if use_tls:
-            self.client.tls_set()
+        # for brokers that present a publicly-trusted certificate.  A broker
+        # with a private CA needs ca_certs, which replaces those defaults.
+        if use_tls or ca_certs:
+            self.client.tls_set(ca_certs=ca_certs)
+        elif username is not None and password:
+            logger.warning("Sending the MQTT password without encryption; use --use-tls or --ca-certs to protect it")
         self.client.connect(host, port)
         self.client.loop_start()
 

@@ -58,7 +58,11 @@ class DiscoveryTests(E2ETestCase):
         missing = set(expected_by_topic) - set(retained)
         self.assertFalse(missing, f"config topics not retained by the broker: {sorted(missing)}")
         for topic, payload in expected_by_topic.items():
-            self.assertEqual(json.loads(retained[topic].payload), payload, topic)
+            actual = json.loads(retained[topic].payload)
+            # uuid.getnode() can return a different random MAC in each process.
+            for config in (actual, payload):
+                config["device"].pop("connections")
+            self.assertEqual(actual, payload, topic)
 
     def test_a_sensor_config_has_the_shape_ha_consumes(self):
         collector = self.start_collector()
@@ -340,6 +344,30 @@ class ShutdownTests(E2ETestCase):
 
         self.assertLess(elapsed, 5.0, f"SIGTERM shutdown took {elapsed:.2f}s")
         self.assertEqual(daemon.returncode, 0, daemon.log_text)
+
+
+class PasswordTests(E2ETestCase):
+    """Area 9: the MQTT password never reaches the log, however it is given."""
+
+    def _log_of_a_run(self, prefix, **kwargs):
+        collector = self.start_collector()
+        daemon = self.start_daemon(prefix=prefix, **kwargs)
+        collector.wait_for(lambda m: m.topic.startswith(f"{prefix}/"), timeout=25)
+        daemon.stop()
+        self.assertIn("Starting with arguments", daemon.log_text)
+        self.assertIn("without encryption", daemon.log_text)
+        return daemon.log_text
+
+    def test_password_argument_is_masked(self):
+        log = self._log_of_a_run("e2e-argument", args=[*TINY_ARGS, "-U", "user", "-P", "fake-secret"])
+        self.assertNotIn("fake-secret", log)
+
+    def test_password_from_the_environment_is_masked(self):
+        log = self._log_of_a_run(
+            "e2e-environment", args=[*TINY_ARGS, "-U", "user"], env={"ENVIROPLUS_MQTT_PASSWORD": "fake-secret"}
+        )
+        self.assertIn("'password': '***'", log)
+        self.assertNotIn("fake-secret", log)
 
 
 if __name__ == "__main__":

@@ -29,8 +29,9 @@ poetry run python -m enviroplus_homeassistant -h <mqtt-host> [options]
 | `-h`, `--host` | *(required)* | MQTT broker hostname or IP |
 | `-p`, `--port` | `1883` | MQTT broker port |
 | `-U`, `--username` | | MQTT username |
-| `-P`, `--password` | | MQTT password |
+| `-P`, `--password` | `$ENVIROPLUS_MQTT_PASSWORD` | MQTT password (see [Password and TLS](#password-and-tls)) |
 | `--use-tls` | | Enable TLS for the MQTT connection |
+| `--ca-certs` | | PEM file of the CA certificates to trust instead of the system's; implies `--use-tls` |
 | `--prefix` | `homeassistant` | MQTT topic prefix |
 | `--client-id` | | MQTT client identifier |
 | `--interval` | `300` | Seconds between publishes |
@@ -46,6 +47,23 @@ poetry run python -m enviroplus_homeassistant -h <mqtt-host> [options]
 | `--retain-state` | | Set RETAIN on state messages |
 | `--delete-sensors` | | Publish empty discovery payloads to remove sensors from Home Assistant, then exit |
 | `--print-sensors` | | Print all sensor keys and discovery topics, then exit |
+
+## Password and TLS
+
+Set the MQTT password in the `ENVIROPLUS_MQTT_PASSWORD` environment variable. Other users of the machine can see a password passed with `-P`, which overrides the variable. For the [systemd service](#systemd-service), keep it in a file only root can read:
+
+```bash
+sudo install -m 600 /dev/null /etc/enviroplus-ha.env
+sudo nano /etc/enviroplus-ha.env   # ENVIROPLUS_MQTT_PASSWORD='<password>'
+```
+
+Then add this under `[Service]`, remove `-P` from `ExecStart`, and run `sudo systemctl daemon-reload && sudo systemctl restart enviroplus-ha`:
+
+```ini
+EnvironmentFile=/etc/enviroplus-ha.env
+```
+
+Without TLS the password crosses the network unencrypted, and the daemon logs a warning. Use `--use-tls` if the broker's certificate is publicly trusted, or `--ca-certs <file>` if you signed it with your own CA. The certificate must name the host passed to `-h`. Most brokers use port 8883 for TLS, so add `-p 8883`.
 
 ## Controls
 

@@ -2,7 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import argparse, math, time, sys, logging, threading, queue, signal
+import argparse, math, os, time, sys, logging, threading, queue, signal
 
 from enviroplus_homeassistant.models import SensorPayload
 
@@ -18,7 +18,7 @@ def parse_args():
     ap.add_argument("-h", "--host", required=True, help="the MQTT host to connect to")
     ap.add_argument("-p", "--port", type=int, default=1883, help="the port on the MQTT host to connect to")
     ap.add_argument("-U", "--username", default=None, help="the MQTT username to connect with")
-    ap.add_argument("-P", "--password", default=None, help="the password to connect with")
+    ap.add_argument("-P", "--password", default=os.environ.get("ENVIROPLUS_MQTT_PASSWORD"), help="the password to connect with; other users of this machine can see it here, so prefer the ENVIROPLUS_MQTT_PASSWORD environment variable")
     ap.add_argument("--delete-sensors", action="store_true", help="Delete sensors in home assistant")
     ap.add_argument("--print-sensors", action="store_true", help="Print sensors and do nothing else")
     ap.add_argument("--prefix", default="homeassistant", help="the topic prefix to use when publishing readings, i.e. 'homeassistant'")
@@ -35,6 +35,7 @@ def parse_args():
     ap.add_argument("--retain-state", action="store_true", help="Set RETAIN flag on state messages.")
     ap.add_argument("--cpu-comp-factor", type=float, default=2.25, help="The factor to use for the CPU temp compensation. Decrease this number to adjust the temperature down, and increase to adjust up.")
     ap.add_argument("--use-tls", action="store_true", help="Enable TLS for the MQTT connection.")
+    ap.add_argument("--ca-certs", default=None, help="path to a PEM file of the CA certificates to trust instead of the system's; implies --use-tls")
     ap.add_argument("--help", action="help", help="print this help message and exit")
     return vars(ap.parse_args())
 
@@ -42,7 +43,7 @@ def parse_args():
 def main():
     args = parse_args()
     sample_period = max(1, args["sample_period"])
-    logging.info("Starting with arguments: %s", args)
+    logging.info("Starting with arguments: %s", {**args, "password": "***" if args["password"] else None})
 
     # Set expire_after to 2× the publish interval so Home Assistant marks the
     # sensor as unavailable if two consecutive publishes are missed.
@@ -73,6 +74,7 @@ def main():
         username=args["username"],
         password=args["password"],
         use_tls=args["use_tls"],
+        ca_certs=args["ca_certs"],
         on_connect=discovery.publish if not args['delete_sensors'] else discovery.publish_delete
     )
 

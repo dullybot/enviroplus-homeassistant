@@ -2,6 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import logging
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -91,6 +92,35 @@ class MqttPublisherSubscribeTests(unittest.TestCase):
             self.fail("malformed payload bytes should not propagate")
 
         self.assertEqual(len(received), 1)
+
+
+class MqttPublisherSecurityTests(unittest.TestCase):
+    def _connect(self, username="user", password="pass", use_tls=False, **kwargs):
+        with patch("enviroplus_homeassistant.publish.mqtt.Client") as client_class:
+            MqttPublisher("id", "host", 1883, username, password, use_tls, on_connect=lambda *a: None, **kwargs)
+        return client_class.return_value
+
+    def test_warns_when_a_password_is_sent_without_tls(self):
+        with self.assertLogs("enviroplus_homeassistant.publish", "WARNING") as logs:
+            client = self._connect()
+
+        client.tls_set.assert_not_called()
+        self.assertIn("without encryption", logs.output[0])
+
+    def test_no_warning_without_a_password_or_with_tls(self):
+        with self.assertLogs("enviroplus_homeassistant.publish", "WARNING") as logs:
+            self._connect(username=None, password=None)
+            self._connect(use_tls=True)
+            self._connect(ca_certs="/ca.pem")
+            logging.getLogger("enviroplus_homeassistant.publish").warning("sentinel")  # assertNoLogs needs 3.10
+
+        self.assertEqual(len(logs.output), 1, logs.output)
+
+    def test_use_tls_alone_trusts_the_system_certificates(self):
+        self._connect(use_tls=True).tls_set.assert_called_once_with(ca_certs=None)
+
+    def test_ca_certs_enables_tls_with_that_file(self):
+        self._connect(ca_certs="/ca.pem").tls_set.assert_called_once_with(ca_certs="/ca.pem")
 
 
 if __name__ == "__main__":
